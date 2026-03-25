@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="module">
+    import React from 'https://esm.sh/react@18?dev'
+    import ReactDOM from 'https://esm.sh/react-dom@18/client?dev'
+    import { transform } from 'https://esm.sh/sucrase@3.35.0'
+
+    const hooks = {
+      useState: React.useState,
+      useEffect: React.useEffect,
+      useRef: React.useRef,
+      useCallback: React.useCallback,
+      useMemo: React.useMemo,
+      useReducer: React.useReducer,
+      useContext: React.useContext,
+      createContext: React.createContext,
+      Fragment: React.Fragment,
+    }
+
+    let root = null
+
+    function render(code) {
+      try {
+        const { code: compiled } = transform(code, {
+          transforms: ['jsx', 'typescript', 'imports'],
+          jsxRuntime: 'classic',
+          jsxPragma: 'React.createElement',
+          jsxFragmentPragma: 'React.Fragment',
+        })
+
+        const exports = {}
+        const module = { exports }
+        const paramNames = ['React', 'exports', 'module', ...Object.keys(hooks)]
+        const paramValues = [React, exports, module, ...Object.values(hooks)]
+
+        new Function(...paramNames, compiled)(...paramValues)
+
+        const Component = module.exports.default || module.exports
+        if (typeof Component !== 'function') {
+          throw new Error('No component found. Export a default function named "App".')
+        }
+
+        if (!root) {
+          root = ReactDOM.createRoot(document.getElementById('root'))
+        }
+        root.render(React.createElement(Component))
+
+        window.parent.postMessage({ type: 'preview-ok' }, '*')
+      } catch (err) {
+        window.parent.postMessage({ type: 'preview-error', message: err.message }, '*')
+      }
+    }
+
+    window.addEventListener('message', (e) => {
+      if (e.data?.type === 'update') render(e.data.code)
+    })
+
+    window.parent.postMessage({ type: 'preview-ready' }, '*')
+  </script>
+</body>
+</html>
