@@ -85,17 +85,17 @@ export default function FileExplorer() {
                 <span>{name}</span>
               </div>
               {name !== 'App.tsx' && (
-                <div className="hidden group-hover:flex items-center gap-1">
+                <div className="hidden group-hover:flex items-center gap-1.5">
                   <button
                     onClick={e => { e.stopPropagation(); setRenaming(name); setRenameValue(name); setError(null) }}
-                    className="text-zinc-600 hover:text-zinc-300 text-[10px]"
+                    className="text-zinc-500 hover:text-zinc-200 hover:bg-zinc-700 text-xs w-6 h-6 flex items-center justify-center rounded transition-colors"
                     title="Rename"
                   >
                     ✎
                   </button>
                   <button
                     onClick={e => { e.stopPropagation(); dispatch({ type: 'DELETE_FILE', name }) }}
-                    className="text-zinc-600 hover:text-red-400 text-[10px]"
+                    className="text-zinc-500 hover:text-red-400 hover:bg-red-500/10 text-xs w-6 h-6 flex items-center justify-center rounded transition-colors"
                     title="Delete"
                   >
                     ✕

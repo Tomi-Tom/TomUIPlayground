@@ -1,15 +1,20 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useFileSystem } from '../contexts/FileSystemContext'
 import { usePlayground } from '../contexts/PlaygroundContext'
 import { loadSaves, deleteSave, renameSave, exportPlayground, importPlayground } from '../utils/storage'
 
 export default function SavesBrowser() {
   const { files, dispatch: fsDispatch } = useFileSystem()
-  const { name, isDirty, dispatch: pgDispatch, save } = usePlayground()
+  const { name, isDirty, saveId, dispatch: pgDispatch, save } = usePlayground()
   const [saves, setSaves] = useState(loadSaves)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const importRef = useRef<HTMLInputElement>(null)
+
+  // Refresh saves list whenever saveId changes (after a save)
+  useEffect(() => {
+    setSaves(loadSaves())
+  }, [saveId])
 
   const refresh = () => setSaves(loadSaves())
 
@@ -96,16 +101,18 @@ export default function SavesBrowser() {
                 </div>
               </button>
             )}
-            <div className="hidden group-hover:flex items-center gap-1 ml-2">
+            <div className="hidden group-hover:flex items-center gap-1.5 ml-2">
               <button
                 onClick={() => { setRenamingId(s.id); setRenameValue(s.name) }}
-                className="text-zinc-600 hover:text-zinc-300 text-[10px]"
+                className="text-zinc-500 hover:text-zinc-200 hover:bg-zinc-700 text-xs w-6 h-6 flex items-center justify-center rounded transition-colors"
+                title="Rename"
               >
                 ✎
               </button>
               <button
                 onClick={() => handleDelete(s.id)}
-                className="text-zinc-600 hover:text-red-400 text-[10px]"
+                className="text-zinc-500 hover:text-red-400 hover:bg-red-500/10 text-xs w-6 h-6 flex items-center justify-center rounded transition-colors"
+                title="Delete"
               >
                 ✕
               </button>

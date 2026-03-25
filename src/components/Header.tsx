@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { usePlayground } from '../contexts/PlaygroundContext'
 import { useLayout } from '../contexts/LayoutContext'
+import TailwindCheatSheet from './TailwindCheatSheet'
 
 export default function Header() {
   const { name, isDirty, dispatch: pgDispatch } = usePlayground()
   const { state: layout, dispatch: layoutDispatch } = useLayout()
   const [editing, setEditing] = useState(false)
   const [editName, setEditName] = useState(name)
+  const [cheatSheetOpen, setCheatSheetOpen] = useState(false)
 
   const startEditing = () => {
     setEditName(name)
@@ -53,8 +55,14 @@ export default function Header() {
         >
           {layout.orientation === 'horizontal' ? '⬌' : '⬍'}
         </button>
-        <span className="text-xs text-zinc-500">React + TypeScript + Tailwind</span>
+        <button
+          onClick={() => setCheatSheetOpen(true)}
+          className="text-xs px-2.5 py-1 rounded font-semibold bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500/20 transition-colors animate-[glow_3s_ease-in-out_infinite]"
+        >
+          Tailwind
+        </button>
       </div>
+      <TailwindCheatSheet open={cheatSheetOpen} onClose={() => setCheatSheetOpen(false)} />
     </header>
   )
 }
