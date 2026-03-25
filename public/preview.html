@@ -15,6 +15,7 @@
   <script type="module">
     import React from 'https://esm.sh/react@19?dev'
     import ReactDOM from 'https://esm.sh/react-dom@19/client?dev'
+    import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from 'https://esm.sh/react@19/jsx-runtime?dev'
     import { transform } from 'https://esm.sh/sucrase@3.35.0'
 
     // --- Console capture ---
@@ -43,6 +44,9 @@
     // --- Globals available to user code ---
     const globals = {
       React,
+      _jsx,
+      _jsxs,
+      _Fragment,
       useState: React.useState,
       useEffect: React.useEffect,
       useRef: React.useRef,
@@ -100,14 +104,16 @@
       // Transpile TSX/TS
       const { code: compiled } = transform(content, {
         transforms: ['jsx', 'typescript', 'imports'],
-        jsxRuntime: 'classic',
-        jsxPragma: 'React.createElement',
-        jsxFragmentPragma: 'React.Fragment',
+        jsxRuntime: 'automatic',
+        production: false,
       })
 
       // Create require function for this module
       const localRequire = (specifier) => {
         if (specifier === 'react') return React
+        if (specifier === 'react/jsx-runtime' || specifier === 'react/jsx-dev-runtime') {
+          return { jsx: _jsx, jsxs: _jsxs, Fragment: _Fragment }
+        }
         const resolved = resolveSpecifier(specifier)
         if (!resolved) throw new Error(`Cannot resolve module: ${specifier}`)
         if (resolved === '__GLOBAL_REACT__') return React

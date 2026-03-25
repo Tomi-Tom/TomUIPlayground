@@ -19,6 +19,9 @@ export default function ConsolePanel({ entries, onClear }: ConsolePanelProps) {
   const [filter, setFilter] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
+  const consoleHeightRef = useRef(state.consoleHeight)
+  consoleHeightRef.current = state.consoleHeight
+
   const errorCount = entries.filter(e => e.level === 'error').length
   const filtered = filter ? entries.filter(e => e.level === filter) : entries
 
@@ -31,7 +34,7 @@ export default function ConsolePanel({ entries, onClear }: ConsolePanelProps) {
   const handleDragResize = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
     const startY = e.clientY
-    const startHeight = state.consoleHeight
+    const startHeight = consoleHeightRef.current
 
     const onMouseMove = (ev: MouseEvent) => {
       const delta = startY - ev.clientY
@@ -47,7 +50,8 @@ export default function ConsolePanel({ entries, onClear }: ConsolePanelProps) {
     document.addEventListener('mouseup', onMouseUp)
     document.body.style.cursor = 'row-resize'
     document.body.style.userSelect = 'none'
-  }, [state.consoleHeight, dispatch])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch])
 
   const bar = (
     <div
@@ -93,8 +97,11 @@ export default function ConsolePanel({ entries, onClear }: ConsolePanelProps) {
     <div className="flex flex-col shrink-0" style={{ height: state.consoleHeight }}>
       <div
         onMouseDown={handleDragResize}
-        className="h-1 cursor-row-resize hover:bg-blue-500/50 bg-zinc-800 transition-colors shrink-0"
-      />
+        className="h-1 cursor-row-resize bg-zinc-800 transition-colors shrink-0 relative group"
+      >
+        <div className="absolute -top-1.5 -bottom-1.5 left-0 right-0 cursor-row-resize z-10" />
+        <div className="absolute inset-0 group-hover:bg-blue-500/60 transition-colors" />
+      </div>
       {bar}
       <div ref={scrollRef} className="flex-1 overflow-auto bg-zinc-950 font-mono text-[11px] p-2">
         {filtered.length === 0 && (
