@@ -13,11 +13,36 @@
   <div id="root"></div>
 
   <script type="module">
-    import React from 'https://esm.sh/react@18?dev'
-    import ReactDOM from 'https://esm.sh/react-dom@18/client?dev'
+    import React from 'https://esm.sh/react@19?dev'
+    import ReactDOM from 'https://esm.sh/react-dom@19/client?dev'
     import { transform } from 'https://esm.sh/sucrase@3.35.0'
 
-    const hooks = {
+    // --- Console capture ---
+    const originalConsole = { log: console.log, warn: console.warn, error: console.error, info: console.info }
+    function patchConsole() {
+      for (const level of ['log', 'warn', 'error', 'info']) {
+        console[level] = (...args) => {
+          originalConsole[level](...args)
+          const serialized = args.map(a => {
+            try { return typeof a === 'object' ? JSON.stringify(a) : String(a) }
+            catch { return String(a) }
+          })
+          window.parent.postMessage({ type: 'console', level, args: serialized }, '*')
+        }
+      }
+    }
+    patchConsole()
+
+    window.addEventListener('error', e => {
+      window.parent.postMessage({ type: 'console', level: 'error', args: [e.message] }, '*')
+    })
+    window.addEventListener('unhandledrejection', e => {
+      window.parent.postMessage({ type: 'console', level: 'error', args: [`Unhandled Promise: ${e.reason}`] }, '*')
+    })
+
+    // --- Globals available to user code ---
+    const globals = {
+      React,
       useState: React.useState,
       useEffect: React.useEffect,
       useRef: React.useRef,
@@ -30,26 +55,84 @@
     }
 
     let root = null
+    let files = {}
 
-    function render(code) {
+    // --- Module linker ---
+    function resolveSpecifier(specifier) {
+      // Absolute specifier (library) → check globals
+      if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
+        if (specifier === 'react') return '__GLOBAL_REACT__'
+        return null // unknown library
+      }
+      // Relative specifier → resolve to filename
+      const base = specifier.replace(/^\.\//, '')
+      // Exact match
+      if (files[base]) return base
+      // Try extensions
+      for (const ext of ['.tsx', '.ts', '.css']) {
+        if (files[base + ext]) return base + ext
+      }
+      return null
+    }
+
+    function requireModule(name, moduleCache) {
+      if (moduleCache[name]) return moduleCache[name].exports
+
+      // Pre-create module entry for circular import support
+      const module = { exports: {} }
+      moduleCache[name] = module
+
+      const content = files[name]
+      if (!content && content !== '') throw new Error(`Module not found: ${name}`)
+
+      // CSS file → inject style tag
+      if (name.endsWith('.css')) {
+        let styleEl = document.getElementById('style-' + name)
+        if (!styleEl) {
+          styleEl = document.createElement('style')
+          styleEl.id = 'style-' + name
+          document.head.appendChild(styleEl)
+        }
+        styleEl.textContent = content
+        return module.exports
+      }
+
+      // Transpile TSX/TS
+      const { code: compiled } = transform(content, {
+        transforms: ['jsx', 'typescript', 'imports'],
+        jsxRuntime: 'classic',
+        jsxPragma: 'React.createElement',
+        jsxFragmentPragma: 'React.Fragment',
+      })
+
+      // Create require function for this module
+      const localRequire = (specifier) => {
+        if (specifier === 'react') return React
+        const resolved = resolveSpecifier(specifier)
+        if (!resolved) throw new Error(`Cannot resolve module: ${specifier}`)
+        if (resolved === '__GLOBAL_REACT__') return React
+        return requireModule(resolved, moduleCache)
+      }
+
+      const paramNames = ['require', 'exports', 'module', ...Object.keys(globals)]
+      const paramValues = [localRequire, module.exports, module, ...Object.values(globals)]
+
+      new Function(...paramNames, compiled)(...paramValues)
+
+      return module.exports
+    }
+
+    function render() {
       try {
-        const { code: compiled } = transform(code, {
-          transforms: ['jsx', 'typescript', 'imports'],
-          jsxRuntime: 'classic',
-          jsxPragma: 'React.createElement',
-          jsxFragmentPragma: 'React.Fragment',
-        })
+        // Clear old styles
+        document.querySelectorAll('style[id^="style-"]').forEach(el => el.remove())
 
-        const exports = {}
-        const module = { exports }
-        const paramNames = ['React', 'exports', 'module', ...Object.keys(hooks)]
-        const paramValues = [React, exports, module, ...Object.values(hooks)]
+        const moduleCache = {}
+        const appModule = requireModule('App.tsx', moduleCache)
+        const Component = appModule.default || appModule
 
-        new Function(...paramNames, compiled)(...paramValues)
-
-        const Component = module.exports.default || module.exports
         if (typeof Component !== 'function') {
-          throw new Error('No component found. Export a default function named "App".')
+          throw new Error('App.tsx must export a default function component.')
         }
 
         if (!root) {
@@ -64,7 +147,10 @@
     }
 
     window.addEventListener('message', (e) => {
-      if (e.data?.type === 'update') render(e.data.code)
+      if (e.data?.type === 'update') {
+        files = e.data.files
+        render()
+      }
     })
 
     window.parent.postMessage({ type: 'preview-ready' }, '*')
