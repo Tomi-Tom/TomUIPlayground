@@ -105,7 +105,7 @@
       const { code: compiled } = transform(content, {
         transforms: ['jsx', 'typescript', 'imports'],
         jsxRuntime: 'automatic',
-        production: false,
+        production: true,
       })
 
       // Create require function for this module
