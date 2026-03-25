@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo } from 'react'
-import { FileSystemProvider, useFileSystem } from './contexts/FileSystemContext'
+import { FileSystemProvider } from './contexts/FileSystemContext'
 import { LayoutProvider, useLayout } from './contexts/LayoutContext'
 import { PlaygroundProvider, usePlayground } from './contexts/PlaygroundContext'
 import { loadAutoSave } from './utils/storage'
