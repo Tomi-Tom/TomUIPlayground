@@ -4,6 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@19",
+        "react/": "https://esm.sh/react@19/",
+        "react-dom": "https://esm.sh/react-dom@19",
+        "react-dom/": "https://esm.sh/react-dom@19/"
+      }
+    }
+  </script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: system-ui, -apple-system, sans-serif; }
@@ -13,9 +23,9 @@
   <div id="root"></div>
 
   <script type="module">
-    import React from 'https://esm.sh/react@19?dev'
-    import ReactDOM from 'https://esm.sh/react-dom@19/client?dev'
-    import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from 'https://esm.sh/react@19/jsx-runtime?dev'
+    import React from 'https://esm.sh/react@19'
+    import ReactDOM from 'https://esm.sh/react-dom@19/client'
+    import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from 'https://esm.sh/react@19/jsx-runtime'
     import { transform } from 'https://esm.sh/sucrase@3.35.0'
 
     // --- Console capture ---
@@ -60,19 +70,58 @@
 
     let root = null
     let files = {}
+    const externalModules = {}
 
-    // --- Module linker ---
-    function resolveSpecifier(specifier) {
-      // Absolute specifier (library) → check globals
-      if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
-        if (specifier === 'react') return '__GLOBAL_REACT__'
-        return null // unknown library
+    // --- External npm package loader (via esm.sh) ---
+    const BUILTIN_SPECIFIERS = new Set([
+      'react', 'react/jsx-runtime', 'react/jsx-dev-runtime',
+    ])
+
+    function isBareSpecifier(spec) {
+      return !spec.startsWith('./') && !spec.startsWith('../') && !spec.startsWith('/')
+    }
+
+    function parseBareSpecifiers(code) {
+      const specs = new Set()
+      const re = /(?:^|[\s;])(?:import|export)(?:\s+[\w{}\s*,$]+\s+from)?\s*['"]([^'"]+)['"]/g
+      let m
+      while ((m = re.exec(code)) !== null) {
+        const s = m[1]
+        if (isBareSpecifier(s) && !BUILTIN_SPECIFIERS.has(s)) specs.add(s)
       }
-      // Relative specifier → resolve to filename
+      return specs
+    }
+
+    async function loadExternals() {
+      const wanted = new Set()
+      for (const [name, content] of Object.entries(files)) {
+        if (/\.(tsx?|jsx?)$/.test(name)) {
+          for (const s of parseBareSpecifiers(content)) wanted.add(s)
+        }
+      }
+      const toFetch = [...wanted].filter(s => !externalModules[s])
+      if (toFetch.length === 0) return
+
+      window.parent.postMessage({
+        type: 'console', level: 'info',
+        args: [`Loading ${toFetch.length} package(s): ${toFetch.join(', ')}`],
+      }, '*')
+
+      await Promise.all(toFetch.map(async (spec) => {
+        try {
+          const url = `https://esm.sh/${spec}?external=react`
+          externalModules[spec] = await import(/* @vite-ignore */ url)
+        } catch (err) {
+          externalModules[spec] = { __error: err?.message ?? String(err) }
+        }
+      }))
+    }
+
+    // --- Module linker (local files) ---
+    function resolveSpecifier(specifier) {
+      if (!specifier.startsWith('./') && !specifier.startsWith('../')) return null
       const base = specifier.replace(/^\.\//, '')
-      // Exact match
       if (files[base]) return base
-      // Try extensions
       for (const ext of ['.tsx', '.ts', '.css']) {
         if (files[base + ext]) return base + ext
       }
@@ -82,14 +131,12 @@
     function requireModule(name, moduleCache) {
       if (moduleCache[name]) return moduleCache[name].exports
 
-      // Pre-create module entry for circular import support
       const module = { exports: {} }
       moduleCache[name] = module
 
       const content = files[name]
       if (!content && content !== '') throw new Error(`Module not found: ${name}`)
 
-      // CSS file → inject style tag
       if (name.endsWith('.css')) {
         let styleEl = document.getElementById('style-' + name)
         if (!styleEl) {
@@ -101,22 +148,25 @@
         return module.exports
       }
 
-      // Transpile TSX/TS
       const { code: compiled } = transform(content, {
         transforms: ['jsx', 'typescript', 'imports'],
         jsxRuntime: 'automatic',
         production: true,
       })
 
-      // Create require function for this module
       const localRequire = (specifier) => {
         if (specifier === 'react') return React
         if (specifier === 'react/jsx-runtime' || specifier === 'react/jsx-dev-runtime') {
           return { jsx: _jsx, jsxs: _jsxs, Fragment: _Fragment }
         }
+        if (isBareSpecifier(specifier)) {
+          const mod = externalModules[specifier]
+          if (!mod) throw new Error(`Package not loaded: ${specifier}`)
+          if (mod.__error) throw new Error(`Failed to load ${specifier}: ${mod.__error}`)
+          return mod
+        }
         const resolved = resolveSpecifier(specifier)
         if (!resolved) throw new Error(`Cannot resolve module: ${specifier}`)
-        if (resolved === '__GLOBAL_REACT__') return React
         return requireModule(resolved, moduleCache)
       }
 
@@ -128,9 +178,10 @@
       return module.exports
     }
 
-    function render() {
+    async function render() {
       try {
-        // Clear old styles
+        await loadExternals()
+
         document.querySelectorAll('style[id^="style-"]').forEach(el => el.remove())
 
         const moduleCache = {}
