@@ -28,6 +28,23 @@
     import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from 'https://esm.sh/react@19/jsx-runtime'
     import { transform } from 'https://esm.sh/sucrase@3.35.0'
 
+    // --- Fetch proxy: transparently forward cross-origin requests through the dev server ---
+    (() => {
+      const origFetch = window.fetch.bind(window)
+      window.fetch = (input, init) => {
+        try {
+          const url = typeof input === 'string'
+            ? input
+            : (input instanceof URL ? input.href : input.url)
+          const u = new URL(url, location.href)
+          if (u.origin !== location.origin && (u.protocol === 'http:' || u.protocol === 'https:')) {
+            return origFetch('/__proxy__/' + encodeURIComponent(u.href), init)
+          }
+        } catch {}
+        return origFetch(input, init)
+      }
+    })()
+
     // --- Console capture ---
     const originalConsole = { log: console.log, warn: console.warn, error: console.error, info: console.info }
     function patchConsole() {
